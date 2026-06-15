@@ -1,0 +1,54 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* IMPORTANT pour OBS : fond 100% transparent.
+   La caméra et TikFinity passent à travers les zones vides de l'overlay. */
+html,
+body {
+  background: transparent !important;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+}
+
+/* Défilement vertical de la composition (les 11 joueurs en boucle).
+   On duplique la liste dans le DOM et on translate de -50%. */
+@keyframes lineup-scroll {
+  from {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(-50%);
+  }
+}
+
+.lineup-scroll {
+  animation: lineup-scroll 26s linear infinite;
+}
+
+/* Pulse du point LIVE */
+@keyframes live-pulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.35;
+    transform: scale(0.8);
+  }
+}
+
+.live-pulse {
+  animation: live-pulse 1.4s ease-in-out infinite;
+}
+
+/* Respect de l'accessibilité : on coupe les animations si l'utilisateur le demande.
+   (En live OBS ça reste actif, OBS n'impose pas reduced-motion.) */
+@media (prefers-reduced-motion: reduce) {
+  .lineup-scroll,
+  .live-pulse {
+    animation: none;
+  }
+}
