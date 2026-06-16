@@ -9,7 +9,7 @@ const config: Config = {
     extend: {
       colors: {
         // Palette broadcast sombre de l'overlay
-        panel: "rgba(8,11,16,0.88)",
+        panel: "rgba(8,11,16,1)",
         ink: "#0C0F14",
         live: "#2BD98A",
         bel: "#FFD200",

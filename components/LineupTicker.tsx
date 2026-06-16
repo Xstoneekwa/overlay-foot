@@ -1,6 +1,7 @@
 "use client";
 
 import type { SideLineup, LineupPlayer } from "@/lib/apiFootball";
+import type { Theme } from "@/lib/themes";
 
 // Compos en TEXTE qui défilent en boucle (noms + numéros), AUCUNE photo de joueur.
 // Le défilement continu = du mouvement réel à l'écran (signal "temps réel" pour TikTok).
@@ -44,14 +45,19 @@ export default function LineupTicker({
   away,
   homeCode,
   awayCode,
+  theme,
 }: {
   home: SideLineup;
   away: SideLineup;
   homeCode: string;
   awayCode: string;
+  theme: Theme;
 }) {
   return (
-    <div className="rounded-2xl border border-live/20 bg-panel px-7 py-4 backdrop-blur-sm">
+    <div
+      className="rounded-2xl border px-7 py-4 backdrop-blur-sm"
+      style={{ background: theme.panelBg, borderColor: theme.panelBorder }}
+    >
       <div className="mb-2 text-center text-lg tracking-wide text-muted">
         COMPOSITIONS
       </div>

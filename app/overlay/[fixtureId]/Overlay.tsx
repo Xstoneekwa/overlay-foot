@@ -1,6 +1,7 @@
 "use client";
 
 import { useMatch } from "@/components/useMatch";
+import { getTheme } from "@/lib/themes";
 import ScoreBar from "@/components/ScoreBar";
 import StatsPanel from "@/components/StatsPanel";
 import LineupTicker from "@/components/LineupTicker";
@@ -18,7 +19,8 @@ export default function Overlay({
   mock: boolean;
   guides: boolean; // ?guides=1 -> contours des zones (debug placement)
 }) {
-  const data = useMatch(fixtureId, mock);
+  const data = useMatch(fixtureId, { mock, block: "full" });
+  const theme = data ? getTheme(data.league.id) : null;
   const guideBox = guides ? "outline outline-1 outline-dashed outline-white/25" : "";
 
   return (
@@ -28,22 +30,23 @@ export default function Overlay({
 
       {/* Barre de score + chrono */}
       <div className="absolute left-10 right-10 top-[130px]">
-        {data && <ScoreBar data={data} />}
+        {data && theme && <ScoreBar data={data} theme={theme} />}
       </div>
 
       {/* Possession + tirs */}
       <div className="absolute left-10 right-10 top-[290px]">
-        {data && <StatsPanel data={data} />}
+        {data && theme && <StatsPanel data={data} theme={theme} />}
       </div>
 
       {/* Compositions défilantes */}
       <div className="absolute left-10 right-10 top-[470px]">
-        {data && (
+        {data && theme && (
           <LineupTicker
             home={data.lineups.home}
             away={data.lineups.away}
             homeCode={data.home.code}
             awayCode={data.away.code}
+            theme={theme}
           />
         )}
       </div>

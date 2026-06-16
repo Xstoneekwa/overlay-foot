@@ -19,6 +19,7 @@ export type MatchEvent = {
   detail: string;
   team: string;
   player: string;
+  assist: string; // Pour subst : nom du joueur sortant (assist.name dans l'API)
 };
 
 export type SideStats = {
@@ -43,12 +44,18 @@ export type MatchData = {
   status: { short: string; elapsed: number | null }; // 1H / HT / 2H / FT / NS...
   home: TeamSide;
   away: TeamSide;
+  league: { id: number; name: string };
   events: MatchEvent[];
   stats: { home: SideStats; away: SideStats };
   lineups: { home: SideLineup; away: SideLineup };
   fetchedAt: string;
   source: "live" | "mock";
 };
+
+export type RawFixture = any;
+export type RawEvent = any;
+export type RawStatistic = any;
+export type RawLineup = any;
 
 // ---------- Helpers d'appel ----------
 
@@ -61,12 +68,42 @@ function authHeaders(): HeadersInit {
 async function call(path: string): Promise<any> {
   const res = await fetch(`${BASE}${path}`, {
     headers: authHeaders(),
-    // Cache Next.js : on rafraîchit souvent le live, mais on évite de marteler l'API.
-    next: { revalidate: 12 },
+    cache: "no-store",
   });
   if (!res.ok) throw new Error(`API-Football ${path} -> ${res.status}`);
   const json = await res.json();
   return json.response ?? [];
+}
+
+export async function fetchFixture(fixtureId: number): Promise<RawFixture> {
+  if (process.env.NODE_ENV !== "production") {
+    console.log("[api-football]", "/fixtures", fixtureId, "cache=MISS");
+  }
+  const fixtures = await call(`/fixtures?id=${fixtureId}`);
+  const fx = fixtures[0];
+  if (!fx) throw new Error("Match introuvable");
+  return fx;
+}
+
+export async function fetchEvents(fixtureId: number): Promise<RawEvent[]> {
+  if (process.env.NODE_ENV !== "production") {
+    console.log("[api-football]", "/fixtures/events", fixtureId, "cache=MISS");
+  }
+  return call(`/fixtures/events?fixture=${fixtureId}`);
+}
+
+export async function fetchStatistics(fixtureId: number): Promise<RawStatistic[]> {
+  if (process.env.NODE_ENV !== "production") {
+    console.log("[api-football]", "/fixtures/statistics", fixtureId, "cache=MISS");
+  }
+  return call(`/fixtures/statistics?fixture=${fixtureId}`);
+}
+
+export async function fetchLineups(fixtureId: number): Promise<RawLineup[]> {
+  if (process.env.NODE_ENV !== "production") {
+    console.log("[api-football]", "/fixtures/lineups", fixtureId, "cache=MISS");
+  }
+  return call(`/fixtures/lineups?fixture=${fixtureId}`);
 }
 
 // ---------- Parsing ----------
@@ -104,36 +141,48 @@ function sideLineup(list: any[], teamId: number): SideLineup {
 // ---------- Récupération complète d'un match ----------
 
 export async function getMatch(fixtureId: number): Promise<MatchData> {
-  const [fixtures, events, statistics, lineups] = await Promise.all([
-    call(`/fixtures?id=${fixtureId}`),
-    call(`/fixtures/events?fixture=${fixtureId}`),
-    call(`/fixtures/statistics?fixture=${fixtureId}`),
-    call(`/fixtures/lineups?fixture=${fixtureId}`),
+  const [fixture, events, statistics, lineups] = await Promise.all([
+    fetchFixture(fixtureId),
+    fetchEvents(fixtureId),
+    fetchStatistics(fixtureId),
+    fetchLineups(fixtureId),
   ]);
 
-  const fx = fixtures[0];
-  if (!fx) throw new Error("Match introuvable");
+  return buildMatchData(fixtureId, fixture, events, statistics, lineups);
+}
 
-  const homeId = fx.teams.home.id;
-  const awayId = fx.teams.away.id;
+export function buildMatchData(
+  fixtureId: number,
+  fx: RawFixture,
+  events: RawEvent[] = [],
+  statistics: RawStatistic[] = [],
+  lineups: RawLineup[] = [],
+  fetchedAt = new Date().toISOString()
+): MatchData {
+  const homeId = fx?.teams?.home?.id ?? null;
+  const awayId = fx?.teams?.away?.id ?? null;
 
   return {
     fixtureId,
     status: {
-      short: fx.fixture.status.short,
-      elapsed: fx.fixture.status.elapsed ?? null,
+      short: fx?.fixture?.status?.short ?? "NS",
+      elapsed: fx?.fixture?.status?.elapsed ?? null,
     },
     home: {
       id: homeId,
-      name: fx.teams.home.name,
-      code: codeFor(fx.teams.home.name),
-      goals: fx.goals.home ?? 0,
+      name: fx?.teams?.home?.name ?? "",
+      code: codeFor(fx?.teams?.home?.name ?? ""),
+      goals: fx?.goals?.home ?? 0,
     },
     away: {
       id: awayId,
-      name: fx.teams.away.name,
-      code: codeFor(fx.teams.away.name),
-      goals: fx.goals.away ?? 0,
+      name: fx?.teams?.away?.name ?? "",
+      code: codeFor(fx?.teams?.away?.name ?? ""),
+      goals: fx?.goals?.away ?? 0,
+    },
+    league: {
+      id: fx?.league?.id ?? 0,
+      name: fx?.league?.name ?? "",
     },
     events: (events ?? []).map((e: any) => ({
       minute: e?.time?.elapsed ?? 0,
@@ -141,18 +190,27 @@ export async function getMatch(fixtureId: number): Promise<MatchData> {
       detail: e?.detail ?? "",
       team: e?.team?.name ?? "",
       player: e?.player?.name ?? "",
+      assist: e?.assist?.name ?? "",
     })),
     stats: {
-      home: sideStats(statistics, homeId),
-      away: sideStats(statistics, awayId),
+      home: homeId === null ? emptyStats() : sideStats(statistics, homeId),
+      away: awayId === null ? emptyStats() : sideStats(statistics, awayId),
     },
     lineups: {
-      home: sideLineup(lineups, homeId),
-      away: sideLineup(lineups, awayId),
+      home: homeId === null ? emptyLineup() : sideLineup(lineups, homeId),
+      away: awayId === null ? emptyLineup() : sideLineup(lineups, awayId),
     },
-    fetchedAt: new Date().toISOString(),
+    fetchedAt,
     source: "live",
   };
+}
+
+function emptyStats(): SideStats {
+  return { possession: 0, shotsTotal: 0, shotsOn: 0 };
+}
+
+function emptyLineup(): SideLineup {
+  return { formation: "", players: [] };
 }
 
 // Petit helper : code 3 lettres à partir du nom (fallback simple).
@@ -169,8 +227,11 @@ export function mockMatch(fixtureId: number): MatchData {
     status: { short: "2H", elapsed: 58 },
     home: { id: 1, name: "Belgium", code: "BEL", goals: 0 },
     away: { id: 2, name: "Egypt", code: "EGY", goals: 1 },
+    league: { id: 1, name: "World Cup" },
     events: [
-      { minute: 19, type: "Goal", detail: "Normal Goal", team: "Egypt", player: "Ashour" },
+      { minute: 19, type: "Goal",  detail: "Normal Goal", team: "Egypt",   player: "Ashour",    assist: "" },
+      { minute: 34, type: "Card",  detail: "Yellow Card", team: "Belgium", player: "Tielemans", assist: "" },
+      { minute: 67, type: "subst", detail: "Substitution 1", team: "Belgium", player: "Mangala", assist: "De Bruyne" },
     ],
     stats: {
       home: { possession: 56, shotsTotal: 8, shotsOn: 0 },
